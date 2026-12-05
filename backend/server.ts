@@ -1,3 +1,4 @@
+
 import { GoogleGenAI } from '@google/genai';
 import express from 'express';
 import dotenv from 'dotenv';
@@ -12,20 +13,20 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Load API key from the project root .env.local
 dotenv.config({
     path: path.resolve(__dirname, '../.env.local')
 });
 
-// Make the key available only to the server-side Gemini service
 process.env.API_KEY = process.env.GEMINI_API_KEY;
 
 if (!process.env.GEMINI_API_KEY) {
-    throw new Error('GEMINI_API_KEY is missing from .env.local');
+    throw new Error('GEMINI_API_KEY environment variable is missing.');
 }
 
 const app = express();
-const PORT = 3001;
+const PORT = Number(process.env.PORT) || 3001;
+
+const distPath = path.resolve(__dirname, '../dist');
 
 app.use(express.json({ limit: '1mb' }));
 
@@ -42,10 +43,8 @@ app.post('/api/generate-pathway', async (req, res) => {
 
         const result = await generatePathway(profile);
         return res.json(result);
-
     } catch (error) {
         console.error('Pathway generation error:', error);
-
         return res.status(500).json({
             error: 'Unable to generate learning pathway.'
         });
@@ -65,15 +64,14 @@ app.post('/api/generate-exam-plan', async (req, res) => {
 
         const result = await generateExamPlan(examName, profile);
         return res.json(result);
-
     } catch (error) {
         console.error('Exam plan generation error:', error);
-
         return res.status(500).json({
             error: 'Unable to generate exam preparation plan.'
         });
     }
 });
+
 // AI Career Counselor Chat
 app.post('/api/chat', async (req, res) => {
     try {
@@ -120,16 +118,28 @@ app.post('/api/chat', async (req, res) => {
         return res.json({
             reply: response.text || 'Sorry, I could not generate a response.'
         });
-
     } catch (error) {
         console.error('Chat API error:', error);
-
         return res.status(500).json({
             error: 'Unable to process your chat message.'
         });
     }
 });
 
+// Serve React production build
+app.use(express.static(distPath));
+
+// React frontend fallback
+app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api')) {
+        return next();
+    }
+
+    res.sendFile(path.join(distPath, 'index.html'), (error) => {
+        if (error) next(error);
+    });
+});
+
 app.listen(PORT, () => {
-    console.log(`Skill Navigator backend running at http://localhost:${PORT}`);
+    console.log(`Skill Navigator AI running on port ${PORT}`);
 });
